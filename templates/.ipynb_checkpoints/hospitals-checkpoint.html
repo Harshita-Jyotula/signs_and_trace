@@ -1,0 +1,148 @@
+{% extends "base.html" %}
+{% block content %}
+
+<h2 class="unique-text" style="text-align: center;">Find Nearby Hospitals</h2>
+
+<div style="max-width: 1200px; margin: 20px auto; padding: 20px;">
+    <!-- Status Message (for auto-location) -->
+    <div id="status" class="alert alert-info" style="display: none;"></div>
+
+    <!-- Input Form (hidden by default, shown if auto-location fails) -->
+    <form method="POST" id="locationForm" style="display: none;">
+        <div class="form-group">
+            <label for="latitude">Latitude:</label>
+            <input type="text" class="form-control" id="latitude" name="latitude" required>
+        </div>
+        <div class="form-group">
+            <label for="longitude">Longitude:</label>
+            <input type="text" class="form-control" id="longitude" name="longitude" required>
+        </div>
+        <div class="form-group">
+            <label for="radius">Radius (km):</label>
+            <input 
+                type="number" 
+                class="form-control" 
+                id="radius" 
+                name="radius" 
+                min="1" 
+                max="50" 
+                value="5" 
+                required
+            >
+            <small class="form-text text-muted">Enter radius in kilometers (1-50 km).</small>
+        </div>
+        <button type="submit" class="btn btn-primary">Search Hospitals</button>
+    </form>
+
+    <!-- Error/Results Display -->
+    {% if error %}
+        <div class="alert alert-danger mt-3">{{ error }}</div>
+    {% elif hospitals %}
+        <div class="row mt-4">
+            <!-- Map Column -->
+            <div class="col-md-6">
+                <h4>Map View</h4>
+                <div id="map" style="height: 500px; width: 100%; border: 1px solid #ccc;"></div>
+            </div>
+
+            <!-- List Column -->
+            <div class="col-md-6">
+                <h4>Hospitals within {{ radius_km }} km (sorted nearest to farthest):</h4>
+                <ul class="list-group">
+                    {% for hospital in hospitals %}
+                        <li class="list-group-item hospital-item" 
+                            data-lat="{{ hospital.geometry.location.lat }}" 
+                            data-lng="{{ hospital.geometry.location.lng }}">
+                            <strong>{{ hospital.name }}</strong><br>
+                            Address: {{ hospital.vicinity }}<br>
+                            Distance: {{ "%.2f"|format(hospital.distance) }} km
+                        </li>
+                    {% endfor %}
+                </ul>
+            </div>
+        </div>
+    {% endif %}
+
+    <!-- Hidden elements to pass data to JavaScript -->
+    {% if hospitals %}
+        <div id="hospitals-data" style="display: none;">
+            {{ hospitals|tojson }}
+        </div>
+        <div id="user-lat" style="display: none;">{{ lat }}</div>
+        <div id="user-lng" style="display: none;">{{ lng }}</div>
+    {% endif %}
+</div>
+
+<!-- Load Google Maps API -->
+<script>
+    // Initialize status element
+    const statusElement = document.getElementById('status');
+    const form = document.getElementById('locationForm');
+
+    // Function to show the form (fallback)
+    function showManualForm() {
+        statusElement.style.display = 'none';
+        form.style.display = 'block';
+    }
+
+    // Success callback: Auto-submit form with coordinates
+    function success(position) {
+        statusElement.textContent = "Location found! Searching for hospitals...";
+        statusElement.style.display = 'block';
+
+        // Fill hidden inputs
+        document.getElementById('latitude').value = position.coords.latitude;
+        document.getElementById('longitude').value = position.coords.longitude;
+
+        // Submit form automatically
+        form.submit();
+    }
+
+    // Error callback
+    function error(err) {
+        let message = "Could not get your location automatically. ";
+        switch(err.code) {
+            case err.PERMISSION_DENIED:
+                message += "You denied the location request.";
+                break;
+            case err.POSITION_UNAVAILABLE:
+                message += "Location information is unavailable.";
+                break;
+            case err.TIMEOUT:
+                message += "The request timed out.";
+                break;
+            default:
+                message += "An unknown error occurred.";
+        }
+        statusElement.textContent = message + " Please enter your location manually.";
+        statusElement.style.display = 'block';
+        showManualForm();
+    }
+
+    // Try to get location automatically on page load
+    statusElement.textContent = "Detecting your location...";
+    statusElement.style.display = 'block';
+
+    if (navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(success, error);
+    } else {
+        statusElement.textContent = "Geolocation is not supported by your browser. Please enter your location manually.";
+        showManualForm();
+    }
+
+    // Google Maps initialization (unchanged)
+    function loadGoogleMaps() {
+        const script = document.createElement("script");
+        script.src = `https://maps.googleapis.com/maps/api/js?key=AIzaSyBeNEhKaqoBbgNcBNiMT9d0RYEK_8JErCQ&callback=initMap`;
+        script.async = true;
+        script.defer = true;
+        document.head.appendChild(script);
+    }
+
+    // Only load maps if we have results
+    {% if hospitals %}
+        window.onload = loadGoogleMaps;
+    {% endif %}
+</script>
+
+{% endblock %}
